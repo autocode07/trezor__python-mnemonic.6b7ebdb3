@@ -56,7 +56,6 @@ class Mnemonic(object):
     def __init__(self, language: str = "english"):
         self.language = language
         self.radix = 2048
-        d = os.path.join(os.path.dirname(__file__), f"wordlist/{language}.txt")
         if os.path.exists(d) and os.path.isfile(d):
             with open(d, "r", encoding="utf-8") as f:
                 self.wordlist = [w.strip() for w in f.readlines()]
@@ -66,8 +65,6 @@ class Mnemonic(object):
                 )
         else:
             raise ConfigurationError("Language not detected")
-        # Japanese must be joined by ideographic space
-        self.delimiter = "\u3000" if language == "japanese" else " "
 
     @classmethod
     def list_languages(cls) -> List[str]:
