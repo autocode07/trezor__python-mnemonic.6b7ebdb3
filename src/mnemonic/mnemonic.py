@@ -53,55 +53,6 @@ def b58encode(v: bytes) -> str:
 
 
 class Mnemonic(object):
-    def __init__(self, language: str = "english"):
-        self.language = language
-        self.radix = 2048
-        d = os.path.join(os.path.dirname(__file__), f"wordlist/{language}.txt")
-        if os.path.exists(d) and os.path.isfile(d):
-            with open(d, "r", encoding="utf-8") as f:
-                self.wordlist = [w.strip() for w in f.readlines()]
-            if len(self.wordlist) != self.radix:
-                raise ConfigurationError(
-                    f"Wordlist should contain {self.radix} words, but it's {len(self.wordlist)} words long instead."
-                )
-        else:
-            raise ConfigurationError("Language not detected")
-        # Japanese must be joined by ideographic space
-        self.delimiter = "\u3000" if language == "japanese" else " "
-
-    @classmethod
-    def list_languages(cls) -> List[str]:
-        return [
-            f.split(".")[0]
-            for f in os.listdir(os.path.join(os.path.dirname(__file__), "wordlist"))
-            if f.endswith(".txt")
-        ]
-
-    @staticmethod
-    def normalize_string(txt: AnyStr) -> str:
-        if isinstance(txt, bytes):
-            utxt = txt.decode("utf8")
-        elif isinstance(txt, str):
-            utxt = txt
-        else:
-            raise TypeError("String value expected")
-
-        return unicodedata.normalize("NFKD", utxt)
-
-    @classmethod
-    def detect_language(cls, code: str) -> str:
-        """Scan the Mnemonic until the language becomes unambiguous."""
-        code = cls.normalize_string(code)
-        possible = set(cls(lang) for lang in cls.list_languages())
-        for word in code.split():
-            possible = set(p for p in possible if word in p.wordlist)
-            if not possible:
-                raise ConfigurationError(f"Language unrecognized for {word!r}")
-        if len(possible) == 1:
-            return possible.pop().language
-        raise ConfigurationError(
-            f"Language ambiguous between {', '.join( p.language for p in possible)}"
-        )
 
     def generate(self, strength: int = 128) -> str:
         """
@@ -124,6 +75,52 @@ class Mnemonic(object):
                 "Invalid strength value. Allowed values are [128, 160, 192, 224, 256]."
             )
         return self.to_mnemonic(secrets.token_bytes(strength // 8))
+
+    def check(self, mnemonic: str) -> bool:
+        mnemonic_list = self.normalize_string(mnemonic).split(" ")
+        # list of valid mnemonic lengths
+        if len(mnemonic_list) not in [12, 15, 18, 21, 24]:
+            return False
+        try:
+            idx = map(
+                lambda x: bin(self.wordlist.index(x))[2:].zfill(11), mnemonic_list
+            )
+            b = "".join(idx)
+        except ValueError:
+            return False
+        l = len(b)  # noqa: E741
+        d = b[: l // 33 * 32]
+        h = b[-l // 33 :]
+        nd = int(d, 2).to_bytes(l // 33 * 4, byteorder="big")
+        nh = bin(int(hashlib.sha256(nd).hexdigest(), 16))[2:].zfill(256)[: l // 33]
+        return h == nh
+
+    def expand_word(self, prefix: str) -> str:
+        if prefix in self.wordlist:
+            return prefix
+        else:
+            matches = [word for word in self.wordlist if word.startswith(prefix)]
+            if len(matches) == 1:  # matched exactly one word in the wordlist
+                return matches[0]
+            else:
+                # exact match not found.
+                # this is not a validation routine, just return the input
+                return prefix
+    def __init__(self, language: str = "english"):
+        self.language = language
+        self.radix = 2048
+        d = os.path.join(os.path.dirname(__file__), f"wordlist/{language}.txt")
+        if os.path.exists(d) and os.path.isfile(d):
+            with open(d, "r", encoding="utf-8") as f:
+                self.wordlist = [w.strip() for w in f.readlines()]
+            if len(self.wordlist) != self.radix:
+                raise ConfigurationError(
+                    f"Wordlist should contain {self.radix} words, but it's {len(self.wordlist)} words long instead."
+                )
+        else:
+            raise ConfigurationError("Language not detected")
+        # Japanese must be joined by ideographic space
+        self.delimiter = "\u3000" if language == "japanese" else " "
 
     # Adapted from <http://tinyurl.com/oxmn476>
     def to_entropy(self, words: Union[List[str], str]) -> bytearray:
@@ -169,6 +166,55 @@ class Mnemonic(object):
                 raise ValueError("Failed checksum.")
         return entropy
 
+    @classmethod
+    def to_seed(cls, mnemonic: str, passphrase: str = "") -> bytes:
+        mnemonic = cls.normalize_string(mnemonic)
+        passphrase = cls.normalize_string(passphrase)
+        passphrase = "mnemonic" + passphrase
+        mnemonic_bytes = mnemonic.encode("utf-8")
+        passphrase_bytes = passphrase.encode("utf-8")
+        stretched = hashlib.pbkdf2_hmac(
+            "sha512", mnemonic_bytes, passphrase_bytes, PBKDF2_ROUNDS
+        )
+        return stretched[:64]
+
+    @classmethod
+    def list_languages(cls) -> List[str]:
+        return [
+            f.split(".")[0]
+            for f in os.listdir(os.path.join(os.path.dirname(__file__), "wordlist"))
+            if f.endswith(".txt")
+        ]
+
+    @classmethod
+    def detect_language(cls, code: str) -> str:
+        """Scan the Mnemonic until the language becomes unambiguous."""
+        code = cls.normalize_string(code)
+        possible = set(cls(lang) for lang in cls.list_languages())
+        for word in code.split():
+            possible = set(p for p in possible if word in p.wordlist)
+            if not possible:
+                raise ConfigurationError(f"Language unrecognized for {word!r}")
+        if len(possible) == 1:
+            return possible.pop().language
+        raise ConfigurationError(
+            f"Language ambiguous between {', '.join( p.language for p in possible)}"
+        )
+
+    @staticmethod
+    def normalize_string(txt: AnyStr) -> str:
+        if isinstance(txt, bytes):
+            utxt = txt.decode("utf8")
+        elif isinstance(txt, str):
+            utxt = txt
+        else:
+            raise TypeError("String value expected")
+
+        return unicodedata.normalize("NFKD", utxt)
+
+    def expand(self, mnemonic: str) -> str:
+        return " ".join(map(self.expand_word, mnemonic.split(" ")))
+
     def to_mnemonic(self, data: bytes) -> str:
         if len(data) not in [16, 20, 24, 28, 32]:
             raise ValueError(
@@ -184,52 +230,6 @@ class Mnemonic(object):
             idx = int(b[i * 11 : (i + 1) * 11], 2)
             result.append(self.wordlist[idx])
         return self.delimiter.join(result)
-
-    def check(self, mnemonic: str) -> bool:
-        mnemonic_list = self.normalize_string(mnemonic).split(" ")
-        # list of valid mnemonic lengths
-        if len(mnemonic_list) not in [12, 15, 18, 21, 24]:
-            return False
-        try:
-            idx = map(
-                lambda x: bin(self.wordlist.index(x))[2:].zfill(11), mnemonic_list
-            )
-            b = "".join(idx)
-        except ValueError:
-            return False
-        l = len(b)  # noqa: E741
-        d = b[: l // 33 * 32]
-        h = b[-l // 33 :]
-        nd = int(d, 2).to_bytes(l // 33 * 4, byteorder="big")
-        nh = bin(int(hashlib.sha256(nd).hexdigest(), 16))[2:].zfill(256)[: l // 33]
-        return h == nh
-
-    def expand_word(self, prefix: str) -> str:
-        if prefix in self.wordlist:
-            return prefix
-        else:
-            matches = [word for word in self.wordlist if word.startswith(prefix)]
-            if len(matches) == 1:  # matched exactly one word in the wordlist
-                return matches[0]
-            else:
-                # exact match not found.
-                # this is not a validation routine, just return the input
-                return prefix
-
-    def expand(self, mnemonic: str) -> str:
-        return " ".join(map(self.expand_word, mnemonic.split(" ")))
-
-    @classmethod
-    def to_seed(cls, mnemonic: str, passphrase: str = "") -> bytes:
-        mnemonic = cls.normalize_string(mnemonic)
-        passphrase = cls.normalize_string(passphrase)
-        passphrase = "mnemonic" + passphrase
-        mnemonic_bytes = mnemonic.encode("utf-8")
-        passphrase_bytes = passphrase.encode("utf-8")
-        stretched = hashlib.pbkdf2_hmac(
-            "sha512", mnemonic_bytes, passphrase_bytes, PBKDF2_ROUNDS
-        )
-        return stretched[:64]
 
     @staticmethod
     def to_hd_master_key(seed: bytes, testnet: bool = False) -> str:
