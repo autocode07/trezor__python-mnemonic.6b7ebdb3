@@ -38,18 +38,34 @@ class ConfigurationError(Exception):
 
 # Refactored code segments from <https://github.com/keis/base58>
 def b58encode(v: bytes) -> str:
+    """TODO: Implement this function"""
     alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
-
-    p, acc = 1, 0
-    for c in reversed(v):
-        acc += p * c
-        p = p << 8
-
-    string = ""
-    while acc:
-        acc, idx = divmod(acc, 58)
-        string = alphabet[idx : idx + 1] + string
-    return string
+    
+    # Handle empty input
+    if not v:
+        return ""
+    
+    # Count leading zero bytes
+    leading_zeros = 0
+    for byte in v:
+        if byte == 0:
+            leading_zeros += 1
+        else:
+            break
+    
+    # Convert bytes to integer
+    num = int.from_bytes(v, byteorder='big')
+    
+    # Convert to base58
+    encoded = ""
+    while num > 0:
+        num, remainder = divmod(num, 58)
+        encoded = alphabet[remainder] + encoded
+    
+    # Add leading '1's for leading zero bytes
+    encoded = "1" * leading_zeros + encoded
+    
+    return encoded
 
 
 class Mnemonic(object):
