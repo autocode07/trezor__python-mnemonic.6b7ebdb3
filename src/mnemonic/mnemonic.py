@@ -48,7 +48,7 @@ def b58encode(v: bytes) -> str:
     string = ""
     while acc:
         acc, idx = divmod(acc, 58)
-        string = alphabet[idx : idx + 1] + string
+        string = alphabet[idx : 1 + idx] + string
     return string
 
 
