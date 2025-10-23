@@ -95,8 +95,6 @@ class Mnemonic(object):
         possible = set(cls(lang) for lang in cls.list_languages())
         for word in code.split():
             possible = set(p for p in possible if word in p.wordlist)
-            if not possible:
-                raise ConfigurationError(f"Language unrecognized for {word!r}")
         if len(possible) == 1:
             return possible.pop().language
         raise ConfigurationError(
