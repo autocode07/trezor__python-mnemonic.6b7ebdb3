@@ -119,11 +119,38 @@ class Mnemonic(object):
         :return: A randomly generated mnemonic
         :rtype: str
         """
+        import os
+        import hashlib
+    
+        # Validate strength parameter
         if strength not in [128, 160, 192, 224, 256]:
-            raise ValueError(
-                "Invalid strength value. Allowed values are [128, 160, 192, 224, 256]."
-            )
-        return self.to_mnemonic(secrets.token_bytes(strength // 8))
+            raise ValueError("Invalid strength. Must be one of: 128, 160, 192, 224, 256")
+    
+        # Generate random entropy
+        entropy_bytes = strength // 8
+        entropy = os.urandom(entropy_bytes)
+    
+        # Calculate checksum
+        checksum_length = strength // 32
+        hash_bytes = hashlib.sha256(entropy).digest()
+    
+        # Convert entropy to binary string
+        entropy_bits = ''.join(format(byte, '08b') for byte in entropy)
+    
+        # Extract checksum bits from hash
+        checksum_bits = ''.join(format(byte, '08b') for byte in hash_bytes)[:checksum_length]
+    
+        # Combine entropy and checksum
+        combined_bits = entropy_bits + checksum_bits
+    
+        # Split into 11-bit groups and convert to word indices
+        words = []
+        for i in range(0, len(combined_bits), 11):
+            word_bits = combined_bits[i:i+11]
+            word_index = int(word_bits, 2)
+            words.append(self.wordlist[word_index])
+    
+        return ' '.join(words)
 
     # Adapted from <http://tinyurl.com/oxmn476>
     def to_entropy(self, words: Union[List[str], str]) -> bytearray:
