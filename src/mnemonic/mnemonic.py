@@ -169,22 +169,6 @@ class Mnemonic(object):
                 raise ValueError("Failed checksum.")
         return entropy
 
-    def to_mnemonic(self, data: bytes) -> str:
-        if len(data) not in [16, 20, 24, 28, 32]:
-            raise ValueError(
-                f"Data length should be one of the following: [16, 20, 24, 28, 32], but it is not {len(data)}."
-            )
-        h = hashlib.sha256(data).hexdigest()
-        b = (
-            bin(int.from_bytes(data, byteorder="big"))[2:].zfill(len(data) * 8)
-            + bin(int(h, 16))[2:].zfill(256)[: len(data) * 8 // 32]
-        )
-        result = []
-        for i in range(len(b) // 11):
-            idx = int(b[i * 11 : (i + 1) * 11], 2)
-            result.append(self.wordlist[idx])
-        return self.delimiter.join(result)
-
     def check(self, mnemonic: str) -> bool:
         mnemonic_list = self.normalize_string(mnemonic).split(" ")
         # list of valid mnemonic lengths
