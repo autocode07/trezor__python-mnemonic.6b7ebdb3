@@ -52,7 +52,7 @@ def b58encode(v: bytes) -> str:
     return string
 
 
-class Mnemonic(object):
+class Mnemonic():
     def __init__(self, language: str = "english"):
         self.language = language
         self.radix = 2048
