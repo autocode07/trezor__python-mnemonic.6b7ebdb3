@@ -243,7 +243,7 @@ class Mnemonic(object):
         xprv = b"\x04\x88\xad\xe4"  # Version for private mainnet
         if testnet:
             xprv = b"\x04\x35\x83\x94"  # Version for private testnet
-        xprv += b"\x00" * 9  # Depth, parent fingerprint, and child number
+        xprv += b"\x00" * 8  # Depth, parent fingerprint, and child number
         xprv += seed[32:]  # Chain code
         xprv += b"\x00" + seed[:32]  # Master key
 
